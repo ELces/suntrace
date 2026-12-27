@@ -1,6 +1,6 @@
 {
   "name": "suntrace",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
   "private": true,
   "scripts": {
@@ -8,7 +8,7 @@
     "portable": "node build.mjs",
     "preview": "node tests/serve.mjs",
     "test:prepare": "node build.mjs --test && node build.mjs --test --site",
-    "test": "node tests/model-checks.mjs",
+    "test": "node tests/model-checks.mjs && node tests/arsenal.mjs && node tests/fleet.mjs",
     "test:model": "node tests/sim.mjs all",
     "test:wechat": "node tests/wechat.mjs",
     "test:release": "node tests/release.mjs",
@@ -16,6 +16,7 @@
     "test:gamepad": "node tests/gamepad.mjs",
     "test:fallback": "node tests/fallback.mjs",
     "test:ui": "node tests/flows.mjs",
+    "test:expansion": "node tests/expansion.mjs && node tests/expansion.mjs --touch",
     "test:campaign": "node tests/fullrun.mjs"
   },
   "dependencies": {
