@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import {Battle} from '../src/battle.js';
+import {invitation} from '../src/share.js';
+import {run} from './sim.mjs';
+import {chips} from '../src/modules.js';
+
+const config={mode:0,difficulty:1,craft:0,seed:75};
+const newRun=()=>new Battle(config);
+const one=newRun(),two=newRun();
+assert.deepEqual(one.plan,two.plan);
+for(let i=0;i<300;i++)two.random();
+one.toChoice();two.toChoice();
+assert.deepEqual(one.choices,two.choices);
+const first=[...one.choices];
+assert(one.reroll());assert.deepEqual(one.choices.filter(k=>first.includes(k)),[]);
+assert(one.reroll());assert(!one.reroll());assert(!one.choose(-1));assert(one.choose(2));
+assert.equal(one.s.wave,1);
+const copy=new Battle(config,one.checkpoint);
+assert.deepEqual(copy.s,one.s);assert.deepEqual(copy.plan,one.plan);
+one.step(1/60,{skip:true});one.hit(75,{});assert(one.s.armor<copy.s.armor);assert.equal(copy.s.armor,copy.hpMax);
+copy.s.modules.reactor=1;copy.enter('fight');copy.hit(999,{});
+assert(copy.s.usedLife);assert.equal(copy.s.armor,Math.ceil(copy.hpMax*.55));
+copy.p.inv=0;copy.hit(999,{});assert.equal(copy.state,'fall');
+for(let i=0;i<90;i++)copy.step(1/60);
+assert.equal(copy.state,'loss');
+const boss=newRun();boss.s.wave=3;boss.initWave();
+assert(boss.protected());for(const n of boss.boss.nodes)n.dead=true;assert(!boss.protected());
+const maxed=newRun();for(const [id,o] of Object.entries(chips))if(o.cap!==999)maxed.s.modules[id]=o.cap;
+maxed.toChoice();assert.deepEqual(maxed.choices,['cache','focus','over']);
+assert.equal(invitation('#vs=hello'),null);
+assert.equal(invitation('#vs=9999999999.1.0.1.172'),null);
+assert.equal(invitation('#vs=42.1.0.1.42<script>'),null);
+assert.deepEqual(invitation('#vs=36.2.0.1.12000'),{seed:36,craft:2,mode:0,difficulty:1,score:12000});
+for(const craft of [0,1,2]){
+ const r=run({mode:0,seed:56,difficulty:1,style:'expert',craft});
+ assert.equal(r.state,'victory');assert.equal(r.waves,12);assert.equal(r.stats.boss,3);
+}
+const endless=run({mode:1,style:'expert',difficulty:0,seed:81,limit:5});
+assert(endless.stats.boss>=5);assert.notEqual(endless.state,'victory');
+console.log('Model checks passed. All three craft cleared, endless reached',endless.stats.boss,'bosses.');
