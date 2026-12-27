@@ -31,10 +31,10 @@ assert.equal(invitation('#vs=hello'),null);
 assert.equal(invitation('#vs=9999999999.1.0.1.172'),null);
 assert.equal(invitation('#vs=42.1.0.1.42<script>'),null);
 assert.deepEqual(invitation('#vs=36.2.0.1.12000'),{seed:36,craft:2,mode:0,difficulty:1,score:12000});
-for(const craft of [0,1,2]){
+for(const craft of [0,1,2,3,4,5]){
  const r=run({mode:0,seed:56,difficulty:1,style:'expert',craft});
  assert.equal(r.state,'victory');assert.equal(r.waves,12);assert.equal(r.stats.boss,3);
 }
 const endless=run({mode:1,style:'expert',difficulty:0,seed:81,limit:5});
 assert(endless.stats.boss>=5);assert.notEqual(endless.state,'victory');
-console.log('Model checks passed. All three craft cleared, endless reached',endless.stats.boss,'bosses.');
+console.log('Model checks passed. All six craft cleared, endless reached',endless.stats.boss,'bosses.');

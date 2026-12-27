@@ -22,5 +22,12 @@ try{
  await page.keyboard.press('Enter');await shot('softBoss',2700);
  await page.keyboard.press('Escape');await page.locator('[data-act="home"]').click();
  await page.locator('[data-act="hangar"]').first().click();await page.locator('[data-act="next"]').click();await shot('softHangar',780);
+ for(const i of [3,4,5]){
+   await page.locator('[data-act="jet:'+i+'"]').click();
+   await shot('softModel'+i,671);assert.equal(await page.evaluate(()=>__app.view.type),i)
+ }
+ await page.locator('[data-act="trial"]').click();await page.keyboard.press('Enter');
+ await page.waitForFunction(()=>__app.b?.trial&&__app.b.stats.hits>=2,null,{timeout:12000});
+ await shot('softBeam',770);
  assert.equal(errors.length,0);
 }finally{await browser.close();host.close()}

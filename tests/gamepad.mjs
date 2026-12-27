@@ -14,6 +14,10 @@ async function tap(i){await press(i);await press(i,false)}
 try{
  await page.waitForFunction(()=>window.__app&&!document.getElementById('boot'));
  await page.waitForFunction(()=>__app.controls.pad!==null,null,{timeout:4000});
+ await page.locator('[data-act="hangar"]').first().click();
+ await tap(4);assert.equal(await page.evaluate(()=>__app.p.craft),5);
+ await tap(5);assert.equal(await page.evaluate(()=>__app.p.craft),0);
+ await tap(1);assert.equal(await page.evaluate(()=>__app.screen),'home');
  await tap(15);assert.equal(await page.evaluate(()=>__app.p.craft),1);
  await tap(0);assert.equal(await page.evaluate(()=>__app.screen),'play');
  await page.keyboard.press('Enter');

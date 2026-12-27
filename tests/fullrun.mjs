@@ -16,6 +16,12 @@ const release=async()=>{for(let k of [...held])await hold(k,false)};
 try{
  await page.waitForFunction(()=>window.__app&& !document.getElementById("boot"),null,{timeout:20000});
  await page.evaluate(()=>{let last=performance.now();window.bench=[];function next(t){if(t>last&&__app.flying)bench.push(t-last);last=t;requestAnimationFrame(next)}requestAnimationFrame(next)});
+ if(process.argv[2]){
+   await click('hangar');await click('jet:'+Number(process.argv[2]));
+   if(process.argv[3]){await click('pane:1');await click('gun:'+Number(process.argv[3]))}
+   if(process.argv[4]){await click('pane:2');await click('payload:'+Number(process.argv[4]))}
+   await click('back')
+ }
  await click('launch');
  let start=Date.now(),prev=-1,prevS='',retry=0;
  while(Date.now()-start<770000){

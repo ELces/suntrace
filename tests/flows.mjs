@@ -21,7 +21,7 @@ try{
  await click('share');await wait(220);
  assert.equal(await read(()=>navigator.clipboard.readText()),url);
  await click('next');await click('hangar');await check('hangar');
- await click('skin:2');
+ await click('pane:3');await click('skin:2');
  assert.equal(await read(()=>__app.p.paints[1]),2);
  await click('skin:5');assert.equal(await read(()=>__app.p.paints[1]),2);
  const pos=await page.locator('#inspect').boundingBox();
