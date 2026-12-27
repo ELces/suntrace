@@ -70,7 +70,7 @@ export class AirSpace{
    this.geometry=new Map();this.live=new Map();this.pool={};this.scroll=0;this.level=-1;
    this.random=rng(557371);
    const drone=escortGeo();
-   this.escorts=[metal(drone,this.env),metal(drone,this.env)];
+   this.escorts=Array.from({length:3},()=>metal(drone,this.env));
    this.group.add(...this.escorts);
    this.road=new T.Group();this.group.add(this.road);this.path=[];this.clouds=cloudLayer();this.group.add(this.clouds);
  }
@@ -183,7 +183,7 @@ export class AirSpace{
    let yaw=clamp(-(b.aim.x-p.x)*a*.328-p.vx*.16,-.517,.517);
    let pitch=.052+(py-b.aim.y)*.264+p.tilt;
    H.rotation.set(pitch,yaw,p.lean+roll,'YXZ');
-   let modelScale=([.0203,.0196,.0215][v.type])*(b.boost?.95:1);
+   let modelScale=([.0203,.0196,.0215,.0189,.0198,.0196][v.type])*(b.boost?.95:1);
    H.scale.setScalar(modelScale);
    H.material.uniforms.hit.value=p.flash*.97+(p.inv>0?Math.max(0,Math.cos(t*49)*.31):0);
    if(boot<1){
@@ -193,8 +193,8 @@ export class AirSpace{
      H.scale.setScalar(mix(.077*Math.min(1.006,a/1.68),modelScale,k));
      power+=Math.sin(Math.PI*k)*.66;
    }
-   for(let i=0;i<2;i++){
-     const m=this.escorts[i];m.visible=i<b.mod('wing')&&H.visible&&boot>.87;
+   for(let i=0;i<this.escorts.length;i++){
+     const m=this.escorts[i];m.visible=i<b.wingCount&&H.visible&&boot>.87;
      if(!m.visible)continue;
      const o=b.wingman(i);
      planePoint(o.x,o.y,1.08,a,m.position);

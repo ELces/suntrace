@@ -18,7 +18,8 @@ export const jetFragment = `
   varying vec4 coat;
   varying vec3 N,P,model;
   uniform vec3 sunlight, skyLight, fogColor, sunDir;
-  uniform float hit, mist, phase, fade,ground;
+  uniform float hit, mist, phase, fade,ground, livery;
+  uniform vec3 enamel;
   float hash(vec2 p){
     vec3 p3=fract(p.xyx*vec3(.1031,.1030,.0973));
     p3+=dot(p3,p3.yzx+33.33);
@@ -71,6 +72,44 @@ export const jetFragment = `
       base=base-.70*max(vec3(0.),base-vec3(.849,.864,.918));
       base+=sunlight*rim*.064;
     }
+    // Six earned finishes use model-space markings. A paint mask keeps
+    // cockpit glass, machinery, running lights and the undersides untouched.
+    if(livery>8.5&&m<.5&&distance(enamel,surface)<.035){
+      vec2 q=vec2(abs(model.x),model.z);
+      float streak=q.x*.81-q.y*.52;
+      float lines=fract(streak*1.41);
+      float edge=smoothstep(.55,1.37,q.x);
+      if(livery<9.5){
+        vec2 band=floor(vec2(q.y,streak)*5.8);
+        float check=mod(band.x+band.y,2.)*step(1.82,streak)*step(streak,2.72);
+        base=mix(base,vec3(.97,.94,.826),edge*check*.78);
+        base=mix(base,vec3(.11,.043,.03),edge*step(.84,lines)*.45);
+      }else if(livery<10.5){
+        vec2 tile=fract(q*vec2(3.4,1.71));
+        float stripe=step(.81,tile.x)*step(.62,tile.y);
+        float pulse=sin(phase*2.4+q.y*3.8)*.21+.46;
+        base+=vec3(.57,1.,.19)*edge*pulse*(stripe+step(.963,lines));
+      }else if(livery<11.5){
+        vec2 xy=q*3.05;
+        vec2 petal=fract(xy)-.5;
+        float mark=step(.36,hash(floor(xy)))*step(length(petal),.208+.102*cos(5.*atan(petal.y,petal.x+.0001)));
+        base=mix(base,vec3(.98,.205,.369),.67*edge*mark);
+      }else if(livery<12.5){
+        float zig=abs(fract(1.71*q.x)-.5);
+        float stripe=step(.81,fract(q.y*.91-zig+q.x*.33));
+        base=mix(base,vec3(1.,.86,.25),stripe*edge*.84);
+      }else if(livery<13.5){
+        float aurora=pow(.5+.5*cos(q.y*1.97+sin(q.x*2.12+phase*.49)),3.);
+        vec2 cell=q*8.;
+        float spark=step(.764,hash(floor(cell)))*(1.-smoothstep(.01,.133,length(fract(cell)-.5)));
+        base+=vec3(.24,.045,.53)*aurora+vec3(.92,.81,.96)*spark;
+      }else{
+        float ring=length(q-vec2(.1,-.89));
+        float band=step(.89,fract(ring*2.27));
+        float fire=pow(.5+.5*sin(ring*4.7-phase*2.),4.);
+        base=mix(base,vec3(1.,.44,.04),.65*edge*band)+vec3(.435,.24,.024)*fire;
+      }
+    }
     float grain=hash(floor((model.xz+model.y*vec2(.709,.61))*175.))-.5;
     base+=.029*grain;
     base=mix(base,fogColor,mist);
@@ -84,7 +123,7 @@ export function uniforms(){
 }
 export function metal(geometry,env,transparent=false) {
  const mat=new T.ShaderMaterial({vertexShader:jetVertex,fragmentShader:jetFragment,
- uniforms:{...env,ground:{value:0},hit:{value:0},mist:{value:0},fade:{value:1}},side:T.DoubleSide,transparent,depthWrite:!transparent});
+ uniforms:{...env,livery:{value:0},enamel:{value:new T.Color()},ground:{value:0},hit:{value:0},mist:{value:0},fade:{value:1}},side:T.DoubleSide,transparent,depthWrite:!transparent});
  const mesh=new T.Mesh(geometry,mat);
  mesh.frustumCulled=false;
  return mesh;

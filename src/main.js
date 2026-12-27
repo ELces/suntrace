@@ -8,8 +8,10 @@ import {home} from './home.js';
 import {bars,mark,ico} from './icons.js';
 import {invitation,share} from './share.js';
 import * as ui from './screens.js';
-import {craft,profile,persist,defaults} from './catalog.js';
-import {awards,medals,unlock} from './modules.js';
+import {craft,profile,persist,defaults,livery} from './catalog.js';
+import {matches,loadout,daily,unlock,today} from './arsenal.js';
+import {track} from './modules.js';
+import {minis} from './minis.js';
 import {Battle} from './battle.js';
 import {clamp,mix,damp,smooth,pad} from './math.js';
 
@@ -24,12 +26,14 @@ orientation.innerHTML='<div class="portmark">'+mark+'曙光联队 <span>SQUADRON
 document.body.append(orientation);
 bindAuthorLinks();
 const status=document.createElement('div');status.className='status';root.append(status);
+const notice=document.createElement('div');notice.setAttribute('aria-live','polite');notice.className='awardflash';root.append(notice);
 const temp=document.getElementById('boot');
 const orbitStart=()=>({yaw:-1.294,pitch:.325,roll:-.36});
 
 class Simulator{
  constructor(){
     this.p=profile();this.sound=new Sound(this.p.options);
+    this.pane=0;this.preview=null;this.page=0;this.route=this.p.mode;this.awardQueue=[];
     this.screen='home';this.stack=[];this.b=null;this.awarded=[];this.record=false;
     this.view=new View(document.getElementById('gl'));
     this.fx=new Effects(document.getElementById('fx'),this.view);
@@ -58,10 +62,10 @@ class Simulator{
  }
  tip(text){status.innerHTML=ui.toast(text);clearTimeout(this.tipT);this.tipT=setTimeout(()=>status.innerHTML='',2600)}
  setCraft(){
-    const i=this.p.craft;this.view.setCraft(i,this.p.paints[i]);this.view.hero.visible=true
+    this.preview=null;const i=this.p.craft;this.view.setCraft(i,this.p.paints[i],loadout(this.p));this.view.hero.visible=true
  }
  changeCraft(d){
-   this.p.craft=(this.p.craft+d+3)%3;this.setCraft();this.orbit=orbitStart();this.swap=.42;this.persist();this.render(true);
+   this.p.craft=(this.p.craft+d+craft.length)%craft.length;this.setCraft();this.orbit=orbitStart();this.swap=.42;this.persist();this.render(true);
  }
  resize(){
    if(innerWidth<1||innerHeight<1)return;
@@ -88,7 +92,7 @@ class Simulator{
    const request=invitation(location.hash);
    if(!request||this.screen!=='home')return;
    this.rival=request;
-   this.view.setCraft(request.craft,this.p.paints[request.craft]);
+   this.view.setCraft(request.craft,this.p.paints[request.craft],loadout(request));
    this.show('duel',true)
  }
  closeLink(){
@@ -129,16 +133,19 @@ class Simulator{
    let content='';
    if(s==='home')content=home(p);
    if(s==='duel')content=ui.duel(this.rival);
-   if(s==='hangar')content=ui.hangar(p);
-   if(s==='routes')content=ui.routes(p);
-   if(s==='records')content=ui.records(p);
+   if(s==='hangar')content=ui.hangar(p,this.pane,this.preview);
+   if(s==='routes'){this.openDay=today();content=ui.routes(p,this.route)}
+   if(s==='records')content=ui.records(p,this.page);
    if(s==='settings')content=ui.settings(p);
    if(s==='help')content=ui.help(this.helpTab);
    if(s==='pause')content=ui.paused(b);
    if(s==='confirm')content=ui.confirmDialog(this.ask);
    if(s==='choice')content=ui.choice(b);
    if(s==='summary')content=ui.summary(b,this.awarded,this.record);
+   const focus=quick&&(this.controls.padMode||document.activeElement?.matches(':focus-visible'))&&document.activeElement?.dataset?.act;
    layer.innerHTML=content;
+   if(s==='hangar'||s==='routes')minis(layer);
+   if(focus)Array.from(layer.querySelectorAll('[data-act]')).find(b=>b.dataset.act===focus)?.focus({preventScroll:true});
    root.classList.toggle('playing',s==='play');
    root.classList.toggle('reduced',!!p.options.reduce);
    if(quick)layer.firstElementChild?.classList.remove('enter');
@@ -163,67 +170,93 @@ class Simulator{
  back(){
    if(this.screen==='pause'){this.unpause();return}
    if(this.screen==='choice'){this.pause();return}
-   if(this.screen==='summary'){this.home();return}
+   if(this.screen==='summary'){if(this.b?.trial)this.act('toHangar');else this.home();return}
    if(this.screen==='home')return;
    if(this.screen==='duel')this.closeLink();
+   if(this.screen==='hangar')this.setCraft();
    let next=this.stack.pop()||'home';
    if(next==='home'&&this.b){this.home();return}
    this.show(next)
  }
  matches(){
-   const s=this.p.save;
-   return s&&s.craft===this.p.craft&&s.mode===this.p.mode&&s.difficulty===this.p.difficulty
+   return matches(this.p)
  }
- start(saved=null,challenge=null){
+ start(saved=null,challenge=null,trial=false){
    let p=this.p;
-   if(saved&&!challenge){
-     p.craft=saved.craft;p.difficulty=saved.difficulty;p.mode=saved.mode
+   if(saved&&!challenge&&saved.mode<2){
+     p.craft=saved.craft;p.difficulty=saved.difficulty;p.mode=saved.mode;
+     const gear=loadout(saved);
+     p.guns[p.craft]=gear.gun;p.payloads[p.craft]=gear.payload
    }
-   if(!saved)p.runCount++;
-   this.awarded=[];this.stack=[];this.record=false;
-   const cfg=challenge||p;
-   this.view.setCraft(cfg.craft,p.paints[cfg.craft]);this.view.hero.visible=true;
+   if(!saved&&!trial)p.runCount++;
+   this.awarded=[];this.stack=[];this.record=false;this.awardQueue=[];notice.innerHTML='';this.noteUntil=0;
+   const cfg=trial?{...p,mode:0,difficulty:1}:saved||challenge||p;
+   const trialPaint=trial?this.preview:null;
+   this.view.setCraft(cfg.craft,trialPaint??p.paints[cfg.craft],loadout(cfg));this.view.hero.visible=true;
    this.air.clear();this.fx.clear();this.disabled=false;
-   this.b=new Battle({craft:cfg.craft,mode:cfg.mode,difficulty:cfg.difficulty,settings:p.options,seed:challenge?.seed},saved);
-   this.b.challenge=challenge;
+   this.b=new Battle({craft:cfg.craft,mode:cfg.mode,difficulty:cfg.difficulty,settings:trial?{...p.options,auto:true,guide:false}:p.options,trial,seed:trial?1947:challenge?.seed,...loadout(cfg)},saved);
+   this.b.challenge=challenge?.score?challenge:null;
+   if(trial)this.b.comparison=this.lastTrial;
+   if(this.b.drill)this.view.loadSky(this.b.level);
    this.b.setAspect(this.view.aspect);this.logged={...this.b.stats};
-   if(this.b.level===0)this.view.loadSky(1);
+   if(this.b.level===0&&!trial)this.view.loadSky(1);
    if(this.b.level===1)this.view.loadSky(2);
    this.view.setLevel(this.b.level);this.boot=0;this.swap=0;
    this.save();this.show('play')
  }
- unlocks(){
-   const p=this.p,b=this.b;
-   for(let k of awards(b.s)){
-     if(!p.badges.includes(k)){p.badges.push(k);this.awarded.push(k)}
-   }
+ unlocks(show=true){
+   const got=track(this.p,this.b.s);
+   this.awarded.push(...got);
+   if(show)this.awardQueue.push(...got);
+   return got.length
  }
- // Lifetime totals include failed attempts. The playable checkpoint stays at the wave start.
- save(){
-   const b=this.b,p=this.p,s=b.s;
-   const prev=this.logged;this.logged={...s.stats};
-   for(const key of ['kill','dodge','time','boss','clear','ring']){
-      p.totals[key]+=Math.max(0,s.stats[key]-(prev?.[key]||0))
-   }
+ // Count only deltas from the last tick. Replaying a checkpoint cannot count
+ // the kills that were already in its saved stats a second time.
+ tally(flush=false){
+   const b=this.b,p=this.p,s=b.s,prev=this.logged;
+   if(b.trial)return;
+   this.logged={...s.stats};
+   const delta=k=>Math.max(0,s.stats[k]-(prev?.[k]||0));
+   for(const key of ['kill','dodge','time','boss','clear','ring'])p.totals[key]+=delta(key);
    p.totals.combo=Math.max(p.totals.combo,b.stats.combo);
-   this.unlocks();if(!b.challenge)p.save=structuredClone(b.checkpoint);this.persist()
+   p.usage.craft[s.craft]+=delta('kill');p.usage.gun[s.gun]+=delta('primary');
+   p.usage.payload[s.payload]+=delta('secondary');
+   if(this.unlocks()&&!flush)this.persist()
+ }
+ save(){
+   const b=this.b;
+   if(b.trial)return;
+   this.tally(true);
+   if(!b.temporary)this.p.save=structuredClone(b.checkpoint);
+   this.persist()
  }
  finish(){
    const b=this.b,p=this.p,s=b.s,win=b.state==='victory';
+   if(b.trial){
+     this.lastTrial={...loadout(s),craft:s.craft,score:s.score};
+     this.air.clear();this.fx.clear();this.view.setLevel(0);this.view.hero.visible=true;root.style.transform='';
+     this.show('summary');return
+   }
    const now=new Date();
    this.save();
    if(win){
-     if(!b.challenge)p.save=null;
+     if(!b.temporary)p.save=null;
      this.air.clear();this.fx.clear();this.view.setLevel(0);this.view.hero.visible=true;root.style.transform='';
    }
+   notice.innerHTML='';this.awardQueue=[];
    this.record=s.score>p.best[s.mode];p.best[s.mode]=Math.max(p.best[s.mode],s.score);
-   const row={date:pad(now.getMonth()+1)+' / '+pad(now.getDate()),seed:s.seed,mode:s.mode,craft:s.craft,win,score:s.score,difficulty:s.difficulty,stage:s.stage};
-   p.recent=p.recent.filter(a=>a.seed!==s.seed);p.recent.unshift(row);p.recent=p.recent.slice(0,8);
+   if(b.drill&&s.seed===today()){
+     const prev=p.dailyBest.seed===s.seed?p.dailyBest.score:0;
+     this.record=s.score>prev;p.dailyBest={seed:s.seed,score:Math.max(prev,s.score)};
+     if(win&&!p.dates.includes(s.seed)){p.dates.push(s.seed);this.unlocks(false)}
+   }
+   const row={date:pad(now.getMonth()+1)+' / '+pad(now.getDate()),seed:s.seed,mode:s.mode,craft:s.craft,win,score:s.score,difficulty:s.difficulty,stage:s.stage,...loadout(s)};
+   p.recent=p.recent.filter(a=>a.seed!==s.seed||a.mode!==s.mode||b.drill);p.recent.unshift(row);p.recent=p.recent.slice(0,8);
    p.totals.combo=Math.max(p.totals.combo,b.stats.combo);
    this.persist();this.show('summary')
  }
  home(){
-   this.b=null;this.air.clear();this.fx.clear();this.view.setLevel(0);this.setCraft();root.style.transform='';
+   notice.innerHTML='';this.awardQueue=[];this.b=null;this.air.clear();this.fx.clear();this.view.setLevel(0);this.setCraft();root.style.transform='';
    this.stack=[];this.show('home')
  }
  suspend(){
@@ -255,37 +288,71 @@ class Simulator{
    switch(name){
     case 'launch':if(this.matches())this.start(p.save);else this.act('new');break;
     case 'new':
-     if(p.save){this.ask='overwrite';this.show('confirm',true)}
+     if(p.save&&p.mode<2){this.ask='overwrite';this.show('confirm',true)}
      else this.start();break;
     case 'share':share(this,null);break;
     case 'challenge':if(this.b)share(this,this.b.s);break;
     case 'accept':{
       const r=this.rival;this.closeLink();if(r)this.start(null,r);break
     }
-    case 'fresh':this.start(null,this.b?.challenge||null);break;
-    case 'retry':this.start(this.b.checkpoint,this.b.challenge);break;
+    case 'trial':this.start(null,null,true);break;
+    case 'toHangar':this.home();this.show('hangar',true);break;
+    case 'daily':this.start(null,daily());break;
+    case 'fresh':this.start(null,this.b?.challenge||this.b?.drill||null);break;
+    case 'retry':if(this.b.drill)this.act('fresh');else this.start(this.b.checkpoint,this.b.challenge);break;
     case 'resumeSave':if(p.save)this.start(p.save);break;
     case 'pause':this.pause();break;
     case 'unpause':this.sound.play('select');this.unpause();break;
-    case 'retryAsk':this.ask='retry';this.show('confirm',true);break;
+    case 'retryAsk':this.ask=this.b.drill?'drill':'retry';this.show('confirm',true);break;
     case 'home':this.home();break;
     case 'back':this.sound.play('back');this.back();break;
     case 'prev':case 'next':this.sound.play('switch');this.changeCraft(name==='prev'?-1:1);break;
-    case 'hangar':this.orbit=orbitStart();this.show('hangar',true);break;
+    case 'hangar':
+     this.orbit=orbitStart();this.pane=0;this.preview=null;
+     this.show('hangar',true);break;
+    case 'jet':this.sound.play('switch');this.changeCraft(n-p.craft);break;
+    case 'pane':this.setCraft();this.pane=n;this.render(true);break;
+    case 'gun':case 'payload':
+     p[name==='gun'?'guns':'payloads'][p.craft]=n;
+     this.setCraft();
+     this.sound.play(name==='gun'?'gun'+n:['missile','torpedo','emp'][n],.5,.58);
+     this.persist();this.render(true);break;
+    case 'kitDefault':{
+     const c=craft[p.craft];
+     p.guns[p.craft]=c.gun;p.payloads[p.craft]=c.payload;p.paints[p.craft]=c.skin;
+     this.setCraft();this.persist();this.render(true);break
+    }
+    case 'reward':
+     this.orbit=orbitStart();this.pane=3;this.preview=n;this.view.setCraft(p.craft,n,loadout(p));
+     this.show('hangar',true);break;
     case 'skin':
-     if(unlock[n]&&!p.badges.includes(unlock[n])){this.tip(medals.find(v=>v[0]===unlock[n])[2]);break}
+     if(unlock[n]&&!p.badges.includes(unlock[n])){
+       this.preview=n;this.view.setCraft(p.craft,n,loadout(p));this.render(true);break
+     }
      p.paints[p.craft]=n;this.setCraft();this.persist();this.render(true);break;
-    case 'routes':case 'records':case 'settings':this.show(name,true);break;
+    case 'routes':this.route=p.mode;this.show(name,true);break;
+    case 'logpage':this.page=n;this.render(true);break;
+    case 'records':case 'settings':this.show(name,true);break;
     case 'help':
      if(this.screen==='help'){this.helpTab=n;this.render(true)}
      else{this.helpTab=this.controls.touch?2:this.controls.padMode?1:0;this.show('help',true)}
      break;
-    case 'mode':case 'diff':p[name==='mode'?'mode':'difficulty']=n;this.persist();this.render(true);break;
+    case 'mode':
+      this.route=n;
+      if(n!==3){p.mode=n;this.persist()}
+      if(n===3)this.view.loadSky(daily().sector);
+      this.render(true);break;
+    case 'diff':p.difficulty=n;this.persist();this.render(true);break;
     case 'quality':p.options.quality=n;this.persist();this.resize();this.render(true);break;
     case 'resetOptions':Object.assign(p.options,defaults.options);this.sound.mix();this.resize();this.persist();this.render(true);break;
     case 'mute':case 'toggle':{
        let k=name==='mute'?'mute':arg;
-       p.options[k]=!p.options[k];this.sound.mix();this.persist();
+       if(this.b?.trial&&this.flying&&k==='auto'){
+         this.b.settings.auto=!this.b.settings.auto;this.b.log('自动开火'+(this.b.settings.auto?'已开启':'已关闭'));break
+       }
+       p.options[k]=!p.options[k];
+       if(this.b?.trial)this.b.settings[k]=p.options[k];
+       this.sound.mix();this.persist();
        if(this.flying&&k==='auto')this.b.log('自动开火'+(p.options.auto?'已开启':'已关闭'));
        this.render(true);break
     }
@@ -304,17 +371,31 @@ class Simulator{
    if(k==='KeyP'&&s==='pause'){this.act('unpause');return}
    if(k==='KeyM'){this.act('mute');return}
    if(k==='KeyR'&&s==='choice'){this.act('reroll');return}
+   if(k.startsWith('Digit')&&s==='hangar'){
+     const i=Number(k.slice(5))-1;
+     if(i>=0&&i<4)this.act('pane:'+i);
+     return
+   }
+   if(s==='hangar'&&(k==='KeyQ'||k==='KeyE')){this.act(k==='KeyQ'?'prev':'next');return}
    if(k.startsWith('Digit')&&s==='choice'){this.act('choose:'+(Number(k.slice(5))-1));return}
    const dir=k==='ArrowUp'||k==='ArrowLeft'?-1:1;
    const focus=document.activeElement;
    const btns=[...layer.querySelectorAll('button:not(:disabled),input')];
    const idx=btns.indexOf(focus);
-   const rootDefault={duel:'accept',home:'launch',hangar:'back',routes:'new',pause:'unpause',help:'back',choice:'choose:0',summary:'home',confirm:'back',settings:'back',records:'back'};
+   const rootDefault={duel:'accept',home:'launch',hangar:'back',routes:this.route===3?'daily':'new',pause:'unpause',help:'back',choice:'choose:0',summary:this.b?.trial?'toHangar':'home',confirm:'back',settings:'back',records:'back'};
    const base=btns.find(e=>e.dataset.act===rootDefault[s])||btns[0];
    let active=idx<0?base:focus;
    if(!active)return;
    if(k==='Enter'||k==='Space'){if(active.tagName!=='INPUT')active.click();return}
    if(!k.startsWith('Arrow'))return;
+   if(s==='hangar'&&idx>=0&&(k==='ArrowLeft'||k==='ArrowRight')){
+     const group=active.closest('.tabs,.gearRack,.swatches,.quickKit,.row');
+     if(group){
+       const choices=[...group.querySelectorAll('button')];
+       choices[(choices.indexOf(active)+dir+choices.length)%choices.length]?.focus({preventScroll:true});
+       this.sound.play('hover');return
+     }
+   }
    if(['home','hangar'].includes(s)&&(k==='ArrowLeft'||k==='ArrowRight')){
       this.act(dir===1?'next':'prev');return
    }
@@ -346,12 +427,12 @@ class Simulator{
    if(plane===1)x-=.024;
    const shrink=v.aspect<1.396?.836:v.aspect<1.61?.949:1;
    v.menu(dt*(motion?.99:.065),{mouseX:this.mx,mouseY:this.my,hangar:k,
-     x:x+swing*.042+Math.sin(t*.278)*.0041,
-     y:mix(.51+this.my*.014,.48,k)+Math.cos(t*.653)*.011,
+     x:mix(x,.689,k)+swing*.042+Math.sin(t*.278)*.0041,
+     y:mix(.51+this.my*.014,.418,k)+Math.cos(t*.653)*.011,
      yaw:mix(yaw,orbit.yaw,k)+swing*.407,
      pitch:mix(pitch,orbit.pitch,k)+swing*.114,
      roll:mix(roll,orbit.roll,k)-swing*.274,
-     scale:(complete?.778:1)*shrink*(plane===1?.914:1)*(1-swing*.248)*(1+k*.055)
+     scale:(complete?.778:1)*shrink*([1,.914,.979,1.03,.957,.954][plane])*(1-swing*.248)*(1-k*.038)
    });
    this.fx.menu(dt*(motion?1:.05),k);
  }
@@ -374,6 +455,14 @@ class Simulator{
      if(b.stopped)break
    }
    if(b.state!=='intro'||this.p.options.reduce)this.boot=1;
+   if(this.frames%18===0&&b.state==='fight')this.tally();
+   if(this.noteUntil<b.t){
+     const ids=this.awardQueue.splice(0,2);
+     if(ids.length){
+       notice.innerHTML=ids.map(id=>ui.achievement(id)).join('');
+       this.noteUntil=b.t+2.86;this.sound.play('select',.5,.66)
+     }else if(notice.firstChild)notice.innerHTML=''
+   }
    this.air.show(b,dt,this.boot);
    this.deliver();
    this.fx.flight(dt,b,true,this.boot);
@@ -386,6 +475,7 @@ class Simulator{
    if(this.last&&this.view.renderer.software&&dt<.021&&!this.still){requestAnimationFrame(this.onFrame);return}
    this.last=now;this.frames++;this.timer+=dt;
    if(!document.hidden&&!this.disabled){
+     if(this.screen==='routes'&&this.route===3&&this.frames%30===0&&this.openDay!==today())this.render(true);
      if(!this.portrait&&!temp.isConnected)this.controls.poll(dt);
      if(this.flying){this.still=false;this.flight(dt)}
      else if(!this.b||this.b.state==='victory'){this.still=false;this.drawHome(dt)}

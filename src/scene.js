@@ -130,13 +130,25 @@ export class View {
   this.env.sunDir.value.set(...l.dir);this.env.fogColor.value.set(...l.fog);
   s.sky.value=this.textures[index]||this.textures[0]||null;s.star.value.set(...l.star);s.night.value=Number(index===1);s.flare.value=l.flare;
  }
- setCraft(type,paint){
-  if(this.type===type&&this.paint===paint)return;
-  this.type=type;this.paint=paint;
+ setCraft(type,paint,kit={}){
+  const {gun=type,payload=[0,0,0,1,2,1][type]}=kit;
+  if(this.type===type&&this.paint===paint&&this.gun===gun&&this.payload===payload)return;
+  this.type=type;this.paint=paint;this.gun=gun;this.payload=payload;
   if(this.hero)this.scene.remove(this.hero);
-  const key=type+'-'+paint;
+  const key=[type,paint,gun,payload].join('-');
   if(!this.models.has(key)){
-   const model=metal(fighter(type,paint),this.env);
+   // Avoid retaining all 90 possible meshes on memory-limited phones.
+   if(this.models.size>=9){
+     const oldest=this.models.keys().next().value;
+     this.models.get(oldest).model.traverse(o=>{
+       if(o.isMesh)o.geometry.dispose();
+       o.material?.dispose()
+     });
+     this.models.delete(oldest)
+   }
+   const model=metal(fighter(type,paint,gun,payload),this.env);
+   model.material.uniforms.livery.value=paint;
+   model.material.uniforms.enamel.value.setHex(schemes[paint][0]).convertLinearToSRGB();
    const thrusters=[];
    for(let [x,y,z,r] of fighterDims[type].thrusters){
     const sprite=addSprite(model,this.nebula,schemes[paint][4],r*6.6,x,y,z+.055);

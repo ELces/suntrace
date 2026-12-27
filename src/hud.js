@@ -1,4 +1,5 @@
-import {craft,missions} from './catalog.js';
+import {craft,missions,diffs} from './catalog.js';
+import {rules} from './arsenal.js';
 import {clamp,mix,pad,TAU,smooth,timefmt} from './math.js';
 const cyan='#62edff',gold='#ffc064',hot='#ff5931',red='#ff4962',white='#ffffff',grey='#b8cde2',navy='#0a1d33da';
 const body='"Microsoft YaHei UI","Microsoft YaHei","PingFang SC",sans-serif';
@@ -43,6 +44,11 @@ function status(c,b,w,compact){
  let x=compact?26:42,y=774;
  let width=compact?236:291;
  c.save();c.translate(x,y);
+ const status=p.frenzy>0?'火力强化 '+p.frenzy.toFixed(1)+'s':p.ambush>0?'影袭 '+p.ambush.toFixed(1)+'s':b.staticTime>0?'静电干扰 '+b.staticTime.toFixed(1)+'s':s.gun===5?'聚能 '+Math.round(p.focus*100)+'%':b.active.fury&&b.combo>=5?'弹幕引擎':'';
+ shade(c,0,1,6);
+ txt(c,b.gun.name,0,-20,16,b.gun.color);
+ if(status)txt(c,status,width,-20,16,gold,'right');
+ else if(s.gun===0)for(let i=0;i<5;i++)prism(c,width-62+i*13,-23,9,5,i<p.hits%5?cyan:'#cfecfa88',1.1);
  // Vehicle status
  shade(c,0,2);
  path(c,[3,21,14,-2,25,21,14,16],white);
@@ -78,10 +84,14 @@ function symbol(c,type,tint){
    path(c,[4,-19,-11,3,-2,3,-5,18,12,-5,3,-5],tint)
  }
 }
+function arcSignal(c,color){
+ disk(c,0,0,3.6,color);
+ for(const r of [9,15])for(let a of [0,Math.PI])disk(c,0,0,r,color,2.45,a-.986,a+.986)
+}
 function powers(c,b,w,compact){
  let p=b.p,s=b.s;
  let distance=compact?103:121,cx=w-(compact?68:88);
- const defs=[['追踪导弹','右键',clamp(1-p.reload/b.reloadTime),p.reload,cyan],['翻滚','空格',1-p.rollCD/b.rollTime,p.rollCD,white],
+ const defs=[[b.payload.name,'右键',clamp(1-p.reload/b.reloadTime),p.reload,b.payload.color],['翻滚','空格',1-p.rollCD/b.rollTime,p.rollCD,white],
    ['日冕超载','E',b.boost?p.boost/b.burstTime:s.energy/100,b.boost?p.boost:0,gold]];
  for(let i=0;i<3;i++){
    const [title,k,value,cd,color]=defs[i],ready=value>=.999;
@@ -94,13 +104,15 @@ function powers(c,b,w,compact){
    disk(c,0,0,rad,color,3.5,-Math.PI*.5,clamp(value)*TAU-Math.PI*.5);
    if(i===2&&!ready&&!b.boost)num(c,Math.floor(s.energy)+'%',0,2,18,gold,'center');
    else if(cd>.016)amount(c,cd.toFixed(1),0,0,27,i===2?gold:white,'center');
+   else if(i===0&&s.payload===2){arcSignal(c,color)}
+   else if(i===0&&s.payload===1){path(c,[0,-16,7,-4,7,11,0,6,-7,11,-7,-4],color);rect(c,-1.67,9,3.34,7,color)}
    else symbol(c,i,color);
    if(!b.touch)key(c,b.pad?['RB','A','Y'][i]:b.keysOnly?['K','空格','E'][i]:k,0,-rad-17,13);
    shade(c,0,1,7);
    txt(c,i===2&&b.boost?'超载中':title,0,53,16,i===2?gold:white,'center');
    if(i===0){
-     let n=b.jet.rack+2*b.mod('split');
-     for(let j=0;j<n;j++)prism(c,-n*3+j*6,33,3.7,5,ready?cyan:'#8aabbd74',1.6)
+     let n=b.rack;
+     for(let j=0;j<n;j++)prism(c,-n*3+j*6,33,3.7,5,ready?color:'#8aabbd74',1.6)
    }
    c.restore()
  }
@@ -111,24 +123,34 @@ function info(c,b,w,compact){
  c.save();
  shade(c,0,2,8);
  prism(c,x-1,40,6,32,hot,8);
+ if(b.trial){
+   big(c,'靶场试飞',x+28,56,33);
+   num(c,(30-b.elapsed).toFixed(1)+'s',x+182,57,24,gold);
+   txt(c,b.trialPhase?'重装靶机 · 持续集火':'移动编队 · 多目标测试',x,97,17,white);
+   prism(c,x,118,233,4,'#ccddee55',1);
+   prism(c,x,118,233*(1-b.elapsed/30),4,cyan,1)
+ }else{
  big(c,m.name,x+28,56,33);
- num(c,' /  '+pad(s.stage+1),x+171,59,20,grey);
- if(s.mode)txt(c,'无尽',x+245,56,16,gold);
+ num(c,' /  '+pad(b.drill?b.level+1:s.stage+1),x+159,59,20,grey);
+ txt(c,b.drill?'特训':b.rush?'连战':s.mode?'无尽':diffs[s.difficulty].name,x+222,56,16,gold);
  if(s.wave!==3){
-   txt(c,'第 '+(s.wave+1)+' 波',x,95,17,white);
-   for(let i=0;i<3;i++)prism(c,x+77+39*i,91,32,6,i<=s.wave?i===s.wave?hot:white:'#cedcea50',3)
- }else txt(c,'首领拦截',x,95,17,'#ffcf99');
+   txt(c,'第 '+(s.wave+(b.drill?0:1))+' 波',x,95,17,white);
+   for(let i=b.drill?1:0;i<3;i++)prism(c,x+77+39*(i-(b.drill?1:0)),91,32,6,i<=s.wave?i===s.wave?hot:white:'#cedcea50',3)
+ }else txt(c,b.rush?'首领连战   '+(s.stage+1)+' / 3':'首领拦截',x,95,17,'#ffcf99');
  num(c,timefmt(s.stats.time),x+216,96,17,grey);
- if(b.challenge){
+ if(b.challenge?.score){
    const reached=s.score>b.challenge.score;
    txt(c,reached?'已超越好友':'挑战目标',x,132,16,reached?cyan:gold);
    num(c,b.challenge.score.toLocaleString('en-US'),x+104,133,19,reached?cyan:white)
  }
+ }
  // Score, combo
  let tx=w-x-63;
- num(c,'SCORE',tx-181,65,14,'#c4d9ed','right');
- amount(c,pad(s.score,8),tx,64,41,white,'right');
- if(b.combo>=2){
+ num(c,b.trial?'DAMAGE':'SCORE',tx-181,65,14,'#c4d9ed','right');
+ amount(c,pad(b.trial?Math.round(b.totalDamage):s.score,8),tx,64,41,white,'right');
+ if(b.trial){
+   num(c,'DPS   '+Math.round(b.totalDamage/Math.max(.5,b.elapsed)),tx,107,21,cyan,'right')
+ }else if(b.combo>=2){
    big(c,'连击',tx-48,113,18,gold,'right');amount(c,'×'+b.combo,tx+3,111,31,gold,'right');
    prism(c,tx-116,135,114,4,'#ffffff42',1.4);
    prism(c,tx-116,135,114*clamp(b.streak/4.72),4,gold,1.4)
@@ -167,18 +189,22 @@ function caption(c,b,fx,w,compact){
    c.globalAlpha=k;
    let startY=boss?516:(s.wave===0?298:306),y=startY-22*smooth(t/b.introTime);
    strip(c,w*.5,y,835,boss?126:149,.772);
-   if(boss){
+   if(b.trial){
+      num(c,'T E S T   /   3 0 s',w*.5,y-44,17,gold,'center');
+      big(c,b.gun.name,w*.5,y+4,51,white,'center');
+      txt(c,'自动开火 · 先打编队，再集中攻击重装靶机',w*.5,y+55,18,white,'center')
+   }else if(boss){
       num(c,'W  A  R  N  I  N  G',w*.5,y-29,19,'#ff886a','center');
       big(c,m.boss,w*.5,y+24,55,white,'center')
    }else{
       num(c,'S E C T O R    '+pad(s.stage+1)+'    /    '+m.en,w*.5,y-44,17,gold,'center');
-      big(c,s.wave===0?m.name:'第 '+(s.wave+1)+' 波',w*.5,y+4,56,white,'center');
-      txt(c,s.wave===0?m.objective:(s.wave===1?'突破第二道拦截线，准备穿环补给。':'击退守卫编队，逼近首领。'),w*.5,y+55,17,white,'center');
+      big(c,b.drill&&s.wave===1?rules[b.rule].name:s.wave===0?m.name:'第 '+(s.wave+(b.drill?0:1))+' 波',w*.5,y+4,56,white,'center');
+      txt(c,b.drill&&s.wave===1?rules[b.rule].desc:s.wave===0?m.objective:(s.wave===1?'突破第二道拦截线，准备穿环补给。':'击退守卫编队，逼近首领。'),w*.5,y+55,17,white,'center');
    }
  }else if(state==='clear'){
     c.globalAlpha=clamp(Math.min(t/.17,(1.25-t)/.24));
     strip(c,w*.5,328,709,94,.833);
-    num(c,'W A V E   '+pad(s.wave+1)+'   C L E A R',w*.5,304,16,cyan,'center');
+    num(c,'W A V E   '+pad(s.wave+(b.drill?0:1))+'   C L E A R',w*.5,304,16,cyan,'center');
     big(c,'空域肃清',w*.5,347,45,white,'center')
  }else if(state==='gates'){
     strip(c,w/2,164,653,58);
@@ -197,15 +223,17 @@ function caption(c,b,fx,w,compact){
  }
  let tip='';
  let time=state==='fight'?b.waveTime:0;
- if(state==='intro'&&s.wave===0&&!initial)tip=m.brief;
+ if(state==='intro'&&s.wave===0&&!initial&&!b.trial)tip=m.brief;
+ if(b.trial&&state==='fight'&&time<6)tip=b.touch?'右下角可试用副武器和超载':b.pad?'RB 副武器 · Y 超载 · 菜单暂停':'K 副武器 · E 超载 · Esc 暂停';
  if(initial&&(state==='intro'||state==='fight'&&time<14.3)){
    tip=b.touch?(time<5?'左手滑动控制战机  ·  右手拖动瞄准':'轻触右下角的技能按钮'):b.pad?'左摇杆移动   右摇杆瞄准   RT 开火   A 翻滚':b.keysOnly?
-      (time<6?'方向键移动   ·   按住 J 自动瞄准并射击':'K 齐射   ·   空格翻滚   ·   E 超载'):
-      (time<5.7?'WASD 移动   ·   鼠标瞄准   ·   按住左键射击':time<10?'右键发射追踪导弹   ·   空格翻滚躲避':'擦弹积攒能量   ·   充满后按 E 超载')
+      (time<6?'方向键移动   ·   按住 J 自动瞄准并射击':'K 副武器   ·   空格翻滚   ·   E 超载'):
+      (time<5.7?'WASD 移动   ·   鼠标瞄准   ·   按住左键射击':time<10?'右键使用副武器   ·   空格翻滚躲避':'擦弹积攒能量   ·   充满后按 E 超载')
  }
  if(b.settings.guide&&s.wave===1&&b.level===0&&state==='fight'&&time<4.3)tip='贴近敌弹翻滚，触发完美闪避';
  if(b.settings.guide&&s.wave===2&&b.level===0&&state==='fight'&&time<5.3)tip='锁定圈收紧时立即离开，避开狙击光束';
  if(b.settings.guide&&!s.wave&&state==='fight'&&time<4.234&&s.stage>0)tip=m.brief;
+ if(b.settings.guide&&state==='fight'&&b.pickups.length&&s.stage===0&&s.stats.pickups===0)tip='飞近补给舱，拾取修复、弹药或火力强化';
  if(!tip&&state==='fight'&&s.energy>=100&&!b.boost)tip=b.touch?'点击日冕超载，释放持续光束':b.pad?'Y   /   日冕超载已就绪':'E   /   日冕超载已就绪';
  if(tip){
    let f=compact?16:18;

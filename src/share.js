@@ -1,17 +1,26 @@
+import {daily,loadout} from './arsenal.js';
 // Challenges use only the fragment, so all links resolve to the same static page.
 // Scores are friendly targets supplied by the sender, never official records.
 export const canShare=()=>/^https?:$/.test(location.protocol);
 export function invitation(fragment){
-  const m=/^#vs=(\d{1,10})\.([0-2])\.([01])\.([0-2])\.([1-9]\d{0,10})$/.exec(fragment);
+  const m=/^#vs=(\d{1,10})\.([0-5])\.([0-3])\.([0-3])\.([1-9]\d{0,11})(?:\.([0-5])\.([0-2]))?$/.exec(fragment);
   if(!m||Number(m[1])>2147483647)return null;
-  const [seed,craft,mode,difficulty,score]=m.slice(1).map(Number);
-  return {seed,craft,mode,difficulty,score}
+  const [seed,craft,mode,difficulty,score,gun,payload]=m.slice(1).map(Number);
+  const entry={seed,craft,mode,difficulty,score};
+  if(mode===3){
+    const day=daily(seed);
+    if(seed<1||seed>100000||day.craft!==craft||day.gun!==gun||day.payload!==payload||difficulty!==1)return null
+  }
+  return m[6]===undefined?entry:{...entry,gun,payload}
 }
 export function shareURL(s){
   if(!canShare())return '';
   let url=new URL(location.href);
   url.search='';url.hash='';
-  if(s&&s.score>0)url.hash='vs='+[s.seed,s.craft,s.mode,s.difficulty,s.score].join('.');
+  if(s&&s.score>0){
+    const {gun,payload}=loadout(s);
+    url.hash='vs='+[s.seed,s.craft,s.mode,s.difficulty,s.score,gun,payload].join('.')
+  }
   return url.toString()
 }
 export async function share(app,run){

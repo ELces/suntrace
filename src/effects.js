@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { clamp,damp,TAU,smooth,ease,rng,mix } from './math.js';
-import { fighterDims,schemes } from './fighter.js';
+import { fighterDims,schemes,mounts } from './fighter.js';
 import {drawHUD} from './hud.js';
 const white='#ffffff',gold='#ffbc51',cyan='#68faff',red='#ff2854',blue='#1186ff',ink='#091426',rose='#ff4167';
 const point=new T.Vector3();
@@ -88,12 +88,18 @@ export class Effects{
      switch(e.type){
       case 'shot':{
         const top=this.view;
-        let a=e.drone?[e.x*this.w,e.y*900]:this.map(e.side*[1.481,2.03,2.741][top.type],.061,-2.38);
+        const [x0,y0,z0]=mounts[top.type],custom=top.gun!==top.type||top.type>2;
+        let a=e.drone?[e.x*this.w,e.y*900]:custom?this.map(e.side*x0,y0+.101,z0-[1.89,2.51,1.97,1.53,1.9,2.19][e.gun]):this.map(e.side*[1.481,2.03,2.741][top.type],.061,-2.38);
         this.add(this.shots,e.hit?.122:.179,{...e,x:a[0]/this.w,y:a[1]/900});
         if(e.hit)this.confirm=.105;
         break
       }
       case 'link':this.add(this.shots,.137,{...e,link:true});break;
+      case 'emp':
+        this.wave(x,y,1.15,cyan,.597);this.wave(x,y,.798,'#4aa1ff',.47);
+        this.cold=.317;this.burst(x,y,1.31,cyan,38);break;
+      case 'supply':
+        this.wave(x,y,.162,e.color,.46);this.burst(x,y,1.12,e.color,21);break;
       case 'spark':
         this.burst(x,y,e.power*.592,e.color,5);this.wave(x,y,.037*e.power,e.color,.145);break;
       case 'boom':
@@ -336,6 +342,26 @@ function gates(c,b,fx){
    c.restore()
  }
 }
+function supplies(c,b,fx){
+ for(const o of b.pickups){
+   const x=o.x*fx.w,y=o.y*900,a=b.t*2.4,col=['#78ffbb',cyan,'#ffb14d'][o.kind];
+   c.save();c.translate(x,y);
+   glow(c,0,0,64,col,.583);circ(c,0,0,24,'#081d31ed');
+   arc4(c,0,0,27,.126,a,col,2.7);circ(c,0,0,21,col,1.23);
+   c.strokeStyle=col;c.lineWidth=3.81;
+   if(o.kind===0){
+     line(c,0,-10,0,10,5,col);line(c,-10,0,10,0,5,col)
+   }else if(o.kind===1){
+     circ(c,0,0,10,col,3.26,-1.39,3.63);
+     line(c,-5,-11,0,-9,3.65,col);line(c,-4,-4,0,-9,3.65,col)
+   }else{
+     for(let dy of [-8,1]){
+       line(c,-9,dy+6,0,dy-1,3.35,col);line(c,0,dy-1,9,dy+6,3.35,col)
+     }
+   }
+   c.restore()
+ }
+}
 function shots(c,b,fx,dt){
  const w=fx.w,p=b.p,t=b.t;
  if(b.beam){
@@ -351,6 +377,20 @@ function shots(c,b,fx,dt){
   glow(c,x,y,8.5,'#ffdc8e',.82,19);
   glow(c,ax,ay,92,gold,.93);c.restore()
  }
+ if(b.lance&&b.lance.until>=b.t&&b.state==='fight'){
+   const {tx,ty,power}=b.lance;
+   const x=tx*w,y=ty*900;
+   c.save();c.globalCompositeOperation='lighter';
+   for(let s of [-1,1]){
+     const [xx,yy,zz]=mounts[fx.view.type];
+     const [fromX,fromY]=fx.map(s*xx,yy+.113,zz-2.19);
+     ray(c,fromX,fromY,x,y,'#ffb736',.44+power*.92);
+     glow(c,fromX,fromY,19+power*11,'#ffdd78',.68)
+   }
+   glow(c,x,y,25+power*39,'#ffcb82',.797);
+   arc4(c,x,y,14+power*13,.35,t*4,'#ffdc90',1.1+power);
+   c.restore()
+ }
  for(let m of b.missiles){
    if(m.age<0)continue;
    let prev=null;
@@ -358,14 +398,15 @@ function shots(c,b,fx,dt){
       let [x,y]=m.track[i],px=x*w,py=y*900;
       if(prev){
         c.globalAlpha=i/m.track.length;
-        line(c,...prev,px,py,2.77+i*.361,'#fee2bfa1');line(c,...prev,px,py,1.57,white)
+        line(c,...prev,px,py,m.siege?6+i*.61:2.77+i*.361,m.siege?'#ff6034c2':'#fee2bfa1');line(c,...prev,px,py,m.siege?4.17:1.57,white)
       }
       prev=[px,py]
    }
    c.globalAlpha=1;
    let x=m.x*w,y=m.y*900;
    if(prev)line(c,...prev,x,y,4.21,white);
-   glow(c,x,y,34,'#ff870c',.957);circ(c,x,y,4.44,white)
+   glow(c,x,y,m.siege?65:34,'#ff870c',.957);circ(c,x,y,m.siege?8.52:4.44,white);
+   if(m.siege)arc4(c,x,y,16,.314,b.t*6.5,'#ffb077',2.7)
  }
  c.save();c.globalCompositeOperation='lighter';
  for(let o of fx.shots){
@@ -375,7 +416,7 @@ function shots(c,b,fx,dt){
      let sx=x,sy=y;
      for(let j=1;j<=steps;j++){
        let px=mix(x,tx,j/steps)+(j===steps?0:Math.random()*13-6),py=mix(y,ty,j/steps)+(j===steps?0:Math.random()*23-11);
-       ray(c,sx,sy,px,py,'#84c8ff',1-u+.38);sx=px;sy=py
+       ray(c,sx,sy,px,py,o.arc?'#b57aff':'#84c8ff',(1-u+.38)*(o.arc?1.4:1));sx=px;sy=py
      }
      continue
    }
@@ -383,8 +424,8 @@ function shots(c,b,fx,dt){
    let start=Math.max(0,end-(o.gun===2?.357:.261)*(1.19-u*.77));
    if(o.hit)start=Math.max(start,u);
    let a=mix(x,tx,start),d=mix(y,ty,start),f=mix(x,tx,end),g=mix(y,ty,end);
-   let tint=o.gun===2||o.crit?'#ff9732':o.gun===0?'#1fb8ff':'#4bfde8';
-   let power=o.gun===2?1.657:o.gun===1?.719:1;
+   let tint=o.gun===3?'#ff6ea7':o.gun===2||o.crit?'#ff9732':o.gun===0?'#1fb8ff':'#4bfde8';
+   let power=o.gun===2||o.empowered?1.657:o.gun===1?.719:o.gun===3?.88:1;
    if(u<.48)glow(c,x,y,32*power,tint,1-u);
    line(c,a,d,f,g,14*power,tint+'3d');line(c,a,d,f,g,6*power,tint+'a1');
    line(c,a,d,f,g,2.45*power,white);
@@ -424,6 +465,7 @@ function aircraft(c,b,fx,dt){
   let p=b.p,w=fx.w, x=p.x*w,y=p.y*900,t=b.t;
   if(b.dead||b.state==='fall')return;
   const view=fx.view,[tx,ty,tz]=fighterDims[view.type].tips;
+  const trail='#'+schemes[view.paint][4].toString(16).padStart(6,'0');
   c.save();c.globalCompositeOperation='lighter';
   for(let s of [-1,1]){
     let [ax,ay]=fx.map(tx*s,ty,tz);
@@ -435,8 +477,8 @@ function aircraft(c,b,fx,dt){
       let age=l.life-l.left,k=l.left/l.life;
       let u=l.x*w+l.v*age*2.67,v=l.y*900+age*382;
       c.globalAlpha=k*.493;
-      line(c,...prev,u,v,1.482,p.roll>0?cyan:'#d5eaff');
-      c.globalAlpha=k*.084;line(c,...prev,u,v,7.25,cyan);
+      line(c,...prev,u,v,p.roll>0?3.61:1.482,p.roll>0||view.paint>=6?trail:'#d5eaff');
+      c.globalAlpha=k*.084;line(c,...prev,u,v,p.roll>0?17.25:7.25,trail);
       prev=[u,v]
     }
     c.globalAlpha=1;
@@ -454,7 +496,7 @@ function aircraft(c,b,fx,dt){
     circ(c,x,y,3.4,white);
     circ(c,x,y,7.75,cyan,1.21)
   }
-  for(let i=0;i<b.mod('wing');i++){
+  for(let i=0;i<b.wingCount;i++){
     const o=b.wingman(i);
     c.save();c.translate(o.x*w,o.y*900);c.rotate(-p.lean*.61);
     c.globalCompositeOperation='lighter';
@@ -495,6 +537,7 @@ Effects.prototype.flight=function(dt,b,showHUD=true,boot=1){
  if(b.state==='gates')gates(c,b,this);
  hazards(c,b,w);
  badGuys(c,b,this);
+ supplies(c,b,this);
  shots(c,b,this,dt);
  explosions(c,this);
  if(boot>=.99)aircraft(c,b,this,dt);

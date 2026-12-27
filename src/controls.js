@@ -29,7 +29,7 @@ export class FlightControls{
    const app=this.app;
    if(!app.flying){
      if(e.target.tagName==='INPUT'&&k.startsWith('Arrow'))return;
-     if(['Enter','Space','ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Escape','KeyP','Backspace','KeyR','KeyM','Digit1','Digit2','Digit3'].includes(k)){
+     if(['Enter','Space','ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Escape','KeyP','Backspace','KeyR','KeyM','KeyQ','KeyE','Digit1','Digit2','Digit3','Digit4'].includes(k)){
        e.preventDefault();if(!e.repeat){app.sound.unlock();app.nav(k)}
      }
      return
@@ -136,6 +136,7 @@ export class FlightControls{
        if(tap(9))app.pause()
      }
    }else if(this.padMode){
+     if(app.screen==='hangar'&&(tap(4)||tap(5)))app.act(tap(4)?'prev':'next');
      for(let [idx,k] of [[0,'Enter'],[1,'Escape'],[12,'ArrowUp'],[13,'ArrowDown'],[14,'ArrowLeft'],[15,'ArrowRight'],[2,'KeyR'],[9,'KeyP']]){
        if(tap(idx)){app.sound.unlock();app.nav(k);break}
      }
