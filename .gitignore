@@ -1,0 +1,14 @@
+node_modules/
+.pnpm-store/
+tmp/
+temp/
+shots/
+web-test/
+test.html
+SUNTRACE.html
+*.log
+.env
+.env.*
+.DS_Store
+Thumbs.db
+
